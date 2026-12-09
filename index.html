@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>First-Person 4.fbx</title>
+  <title>First-Person SCAR (4.fbx)</title>
   <style>
     body {
       margin: 0;
@@ -16,7 +16,7 @@
       top: 15px;
       left: 15px;
       color: #fff;
-      background: rgba(0, 0, 0, 0.65);
+      background: rgba(0, 0, 0, 0.7);
       padding: 12px 16px;
       border-radius: 8px;
       pointer-events: none;
@@ -27,9 +27,10 @@
 </head>
 <body>
   <div id="ui">
-    <strong>First-Person View (4.fbx)</strong><br>
+    <strong>First-Person SCAR (4.fbx)</strong><br>
     Kliknij ekran, aby obracać kamerę<br>
-    Spacja — zmiana animacji (jeśli model ma ich kilka)
+    <strong>Spacja</strong> — zmiana animacji<br>
+    <strong>1 / 2 / 3 / 4</strong> — obrót kontenera
   </div>
 
   <script type="importmap">
@@ -77,7 +78,7 @@
     document.body.addEventListener('click', () => controls.lock());
     scene.add(controls.getObject());
 
-    // 4. Ładowanie tekstur z repozytorium
+    // 4. Ładowanie tekstur
     const texLoader = new THREE.TextureLoader();
 
     const handColorMap = texLoader.load('./T_gl5000_Male_Hand_Base_BC.jpg');
@@ -92,31 +93,46 @@
       map: handColorMap,
       normalMap: handNormalMap,
       roughness: 0.7,
-      metalness: 0.05
+      metalness: 0.05,
+      side: THREE.DoubleSide
     });
 
     const jacketMaterial = new THREE.MeshStandardMaterial({
       map: jacketColorMap,
       normalMap: jacketNormalMap,
       roughness: 0.8,
-      metalness: 0.05
+      metalness: 0.05,
+      side: THREE.DoubleSide
     });
+
+    // Kontener nadrzędny
+    const modelPivot = new THREE.Group();
+    modelPivot.position.set(0, -1.55, -0.4);
+    modelPivot.rotation.set(0, Math.PI, 0);
+    camera.add(modelPivot);
 
     // 5. Ładowanie modelu 4.fbx
     let mixer;
     let animations = [];
     let currentAnimIndex = 0;
 
+    function playAnimation(index) {
+      if (!mixer || animations.length === 0) return;
+      mixer.stopAllAction();
+      currentAnimIndex = index % animations.length;
+      const action = mixer.clipAction(animations[currentAnimIndex]);
+      action.reset();
+      action.setLoop(THREE.LoopRepeat);
+      action.play();
+      console.log(`Odtwarzam animację [${currentAnimIndex}]:`, animations[currentAnimIndex].name || '(bez nazwy)');
+    }
+
     const fbxLoader = new FBXLoader();
     fbxLoader.load('./4.fbx', (object) => {
       const scaleFactor = 0.01;
       object.scale.set(scaleFactor, scaleFactor, scaleFactor);
+      object.position.set(0, 0, 0);
 
-      // Ustawienie pozycji i obrót o 180 stopni względem kamery FPV
-      object.position.set(0, -1.55, -0.4);
-      object.rotation.set(0, Math.PI, 0);
-
-      // Dopasowanie tekstur do meshów po nazwie materiału lub obiektu
       object.traverse((child) => {
         if (child.isMesh) {
           const matName = (child.material?.name || '').toLowerCase();
@@ -126,47 +142,52 @@
             child.material = jacketMaterial;
           } else if (matName.includes('hand') || meshName.includes('hand') || matName.includes('gl5000')) {
             child.material = handMaterial;
-          } else if (!child.material.map) {
+          } else if (!child.material || !child.material.map) {
             child.material = handMaterial;
+          } else {
+            child.material.side = THREE.DoubleSide;
           }
-          child.castShadow = true;
-          child.receiveShadow = true;
+
+          // Naprawa typowego błędu rozciągania kości/siatki przy skalowaniu FBX
+          if (child.isSkinnedMesh) {
+            child.frustumCulled = false;
+          }
         }
       });
 
-      // Przypięcie rąk/kurtki do kamery
-      camera.add(object);
+      modelPivot.add(object);
 
-      // Odtwarzanie animacji z pliku 4.fbx
       if (object.animations && object.animations.length > 0) {
         animations = object.animations;
+        console.log('Dostępne animacje w 4.fbx:', animations.map((a, i) => `${i}: ${a.name}`));
         mixer = new THREE.AnimationMixer(object);
-        mixer.clipAction(animations[0]).play();
+        playAnimation(0);
       }
     }, undefined, (err) => {
       console.error('Błąd ładowania 4.fbx:', err);
     });
 
-    // Zmiana animacji klawiszem Spacja
+    // Klawisze pomocnicze
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && animations.length > 1 && mixer) {
-        mixer.stopAllAction();
-        currentAnimIndex = (currentAnimIndex + 1) % animations.length;
-        mixer.clipAction(animations[currentAnimIndex]).play();
+      if (e.code === 'Space' && animations.length > 1) {
+        playAnimation(currentAnimIndex + 1);
       }
+      if (e.key === '1') modelPivot.rotation.y += Math.PI / 2;
+      if (e.key === '2') modelPivot.rotation.x += Math.PI / 2;
+      if (e.key === '3') modelPivot.rotation.z += Math.PI / 2;
+      if (e.key === '4') modelPivot.rotation.set(0, Math.PI, 0);
     });
 
-    // Pętla animacji
+    // Pętla animacji z bezpiecznym ograniczeniem delta
     const clock = new THREE.Clock();
     function animate() {
       requestAnimationFrame(animate);
-      const delta = clock.getDelta();
+      const delta = Math.min(clock.getDelta(), 0.05);
       if (mixer) mixer.update(delta);
       renderer.render(scene, camera);
     }
     animate();
 
-    // Dopasowanie do okna
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
