@@ -109,13 +109,12 @@
 
     const fbxLoader = new FBXLoader();
     fbxLoader.load('./4.fbx', (object) => {
-      // Jeśli FBX jest ogromny (np. w centymetrach), zmień 0.01 na np. 0.001 lub 1
       const scaleFactor = 0.01;
       object.scale.set(scaleFactor, scaleFactor, scaleFactor);
 
-      // Ustawienie pozycji względem kamery FPV
+      // Ustawienie pozycji i obrót o 180 stopni względem kamery FPV
       object.position.set(0, -1.55, -0.4);
-      object.rotation.set(0, 0, 0);
+      object.rotation.set(0, Math.PI, 0);
 
       // Dopasowanie tekstur do meshów po nazwie materiału lub obiektu
       object.traverse((child) => {
@@ -128,7 +127,6 @@
           } else if (matName.includes('hand') || meshName.includes('hand') || matName.includes('gl5000')) {
             child.material = handMaterial;
           } else if (!child.material.map) {
-            // Domyślnie przypisz dłoń, jeśli model nie ma innej tekstury
             child.material = handMaterial;
           }
           child.castShadow = true;
