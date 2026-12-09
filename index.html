@@ -1,95 +1,179 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>GTA Web - Franklin</title>
-    <style>
-        body {
-            margin: 0;
-            overflow: hidden;
-            background-color: #111;
-            font-family: Arial, sans-serif;
-            user-select: none;
-        }
-        #hud {
-            position: absolute;
-            top: 15px;
-            left: 15px;
-            color: white;
-            background: rgba(0, 0, 0, 0.75);
-            padding: 12px 16px;
-            border-radius: 8px;
-            font-size: 14px;
-            line-height: 1.6;
-            pointer-events: none;
-            border-left: 4px solid #f39c12;
-        }
-        #hud b {
-            color: #f39c12;
-        }
-        /* Koło wyboru broni a'la GTA */
-        #weapon-wheel {
-            display: none;
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            width: 250px;
-            height: 250px;
-            background: rgba(0, 0, 0, 0.6);
-            border: 3px solid rgba(255, 255, 255, 0.3);
-            border-radius: 50%;
-            pointer-events: none;
-        }
-        .wheel-option {
-            position: absolute;
-            width: 100px;
-            height: 50px;
-            text-align: center;
-            color: white;
-            font-weight: bold;
-            line-height: 50px;
-            border-radius: 25px;
-            background: rgba(0,0,0,0.8);
-            border: 2px solid #555;
-            transition: 0.1s;
-        }
-        #opt-fists { top: 20px; left: 75px; }
-        #opt-gun { bottom: 20px; left: 75px; }
-        .wheel-option.active {
-            background: #f39c12;
-            color: black;
-            border-color: white;
-            transform: scale(1.1);
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>First-Person 4.fbx</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background-color: #111;
+      font-family: sans-serif;
+    }
+    #ui {
+      position: absolute;
+      top: 15px;
+      left: 15px;
+      color: #fff;
+      background: rgba(0, 0, 0, 0.65);
+      padding: 12px 16px;
+      border-radius: 8px;
+      pointer-events: none;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+  </style>
 </head>
 <body>
-    <div id="hud">
-        <b>STEROWANIE:</b><br>
-        <b>W / S / A / D</b> – Ruch<br>
-        <b>Przytrzymaj F</b> – Koło wyboru broni (Pięści / Pistolet)<br>
-        <b>Lewy Przycisk Myszy (LPM)</b> – Atak / Strzał (`Gunplay`)<br>
-        <b>G</b> – Losowe trafienie / Postrzał<br>
-        <b>K</b> – Śmierć (Losowa animacja padnięcia)
-    </div>
+  <div id="ui">
+    <strong>First-Person View (4.fbx)</strong><br>
+    Kliknij ekran, aby obracać kamerę<br>
+    Spacja — zmiana animacji (jeśli model ma ich kilka)
+  </div>
 
-    <!-- Koło wyboru broni -->
-    <div id="weapon-wheel">
-        <div id="opt-fists" class="wheel-option active">Pięści</div>
-        <div id="opt-gun" class="wheel-option">Pistolet</div>
-    </div>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+        "fflate": "https://unpkg.com/fflate@0.8.2/esm/browser.js"
+      }
+    }
+  </script>
 
-    <script type="importmap">
-        {
-          "imports": {
-            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  <script type="module">
+    import * as THREE from 'three';
+    import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+    import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+    // 1. Scena, kamera FPV i renderer
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x181a1f);
+    scene.fog = new THREE.Fog(0x181a1f, 10, 50);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 100);
+    camera.position.set(0, 1.7, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    // 2. Światło i podłoże
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.3);
+    scene.add(ambientLight);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    dirLight.position.set(4, 8, 6);
+    scene.add(dirLight);
+
+    const grid = new THREE.GridHelper(50, 50, 0x444444, 0x222222);
+    scene.add(grid);
+
+    // 3. Sterowanie myszką (First-Person)
+    const controls = new PointerLockControls(camera, document.body);
+    document.body.addEventListener('click', () => controls.lock());
+    scene.add(controls.getObject());
+
+    // 4. Ładowanie tekstur z repozytorium
+    const texLoader = new THREE.TextureLoader();
+
+    const handColorMap = texLoader.load('./T_gl5000_Male_Hand_Base_BC.jpg');
+    handColorMap.colorSpace = THREE.SRGBColorSpace;
+    const handNormalMap = texLoader.load('./T_gl5000_Male_Hand_Base_N.tga.png');
+
+    const jacketColorMap = texLoader.load('./T_tp5003_Jacket_BC.jpg');
+    jacketColorMap.colorSpace = THREE.SRGBColorSpace;
+    const jacketNormalMap = texLoader.load('./T_tp5003_Jacket_N.tga.png');
+
+    const handMaterial = new THREE.MeshStandardMaterial({
+      map: handColorMap,
+      normalMap: handNormalMap,
+      roughness: 0.7,
+      metalness: 0.05
+    });
+
+    const jacketMaterial = new THREE.MeshStandardMaterial({
+      map: jacketColorMap,
+      normalMap: jacketNormalMap,
+      roughness: 0.8,
+      metalness: 0.05
+    });
+
+    // 5. Ładowanie modelu 4.fbx
+    let mixer;
+    let animations = [];
+    let currentAnimIndex = 0;
+
+    const fbxLoader = new FBXLoader();
+    fbxLoader.load('./4.fbx', (object) => {
+      // Jeśli FBX jest ogromny (np. w centymetrach), zmień 0.01 na np. 0.001 lub 1
+      const scaleFactor = 0.01;
+      object.scale.set(scaleFactor, scaleFactor, scaleFactor);
+
+      // Ustawienie pozycji względem kamery FPV
+      object.position.set(0, -1.55, -0.4);
+      object.rotation.set(0, 0, 0);
+
+      // Dopasowanie tekstur do meshów po nazwie materiału lub obiektu
+      object.traverse((child) => {
+        if (child.isMesh) {
+          const matName = (child.material?.name || '').toLowerCase();
+          const meshName = (child.name || '').toLowerCase();
+
+          if (matName.includes('jacket') || meshName.includes('jacket')) {
+            child.material = jacketMaterial;
+          } else if (matName.includes('hand') || meshName.includes('hand') || matName.includes('gl5000')) {
+            child.material = handMaterial;
+          } else if (!child.material.map) {
+            // Domyślnie przypisz dłoń, jeśli model nie ma innej tekstury
+            child.material = handMaterial;
           }
+          child.castShadow = true;
+          child.receiveShadow = true;
         }
-    </script>
+      });
 
-    <script type="module" src="main.js"></script>
+      // Przypięcie rąk/kurtki do kamery
+      camera.add(object);
+
+      // Odtwarzanie animacji z pliku 4.fbx
+      if (object.animations && object.animations.length > 0) {
+        animations = object.animations;
+        mixer = new THREE.AnimationMixer(object);
+        mixer.clipAction(animations[0]).play();
+      }
+    }, undefined, (err) => {
+      console.error('Błąd ładowania 4.fbx:', err);
+    });
+
+    // Zmiana animacji klawiszem Spacja
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && animations.length > 1 && mixer) {
+        mixer.stopAllAction();
+        currentAnimIndex = (currentAnimIndex + 1) % animations.length;
+        mixer.clipAction(animations[currentAnimIndex]).play();
+      }
+    });
+
+    // Pętla animacji
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const delta = clock.getDelta();
+      if (mixer) mixer.update(delta);
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // Dopasowanie do okna
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
 </body>
 </html>
