@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CS2 M4A1-S First-Person</title>
+  <title>P9 Manny FPS — cscasepro/GTAV</title>
   <style>
     body {
       margin: 0;
@@ -16,18 +16,25 @@
       top: 15px;
       left: 15px;
       color: #fff;
-      background: rgba(0, 0, 0, 0.72);
+      background: rgba(0, 0, 0, 0.76);
       padding: 14px 18px;
       border-radius: 8px;
       pointer-events: none;
-      font-size: 14px;
-      line-height: 1.6;
+      font-size: 13.5px;
+      line-height: 1.55;
       border-left: 3px solid #4caf50;
+      max-width: 390px;
     }
     #status {
       margin-top: 6px;
       color: #81c784;
       font-weight: bold;
+    }
+    #animList {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #cfd8dc;
+      word-break: break-word;
     }
     #crosshair {
       position: absolute;
@@ -53,14 +60,14 @@
 </head>
 <body>
   <div id="ui">
-    <strong>M4A1-S — First-Person View</strong><br>
-    Kliknij ekran, aby zablokować mysz<br>
-    <strong>LPM (klik)</strong> — Shots (strzały)<br>
-    <strong>R</strong> — Reload (przeładowanie)<br>
-    <strong>F</strong> — Inspect (oglądanie)<br>
-    <strong>1 / 2</strong> — Equip / Unequip<br>
-    <strong>Strzałki / WASD (z Shiftem)</strong> — korekta pozycji broni<br>
-    <div id="status">Ładowanie modelu...</div>
+    <strong>P9 Manny FPS Animations</strong><br>
+    Kliknij ekran — blokada myszy / <strong>LPM</strong> = strzał<br>
+    <strong>W A S D</strong> — ruch (animacja chodzenia / idle)<br>
+    <strong>R</strong> — przeładowanie · <strong>F</strong> — inspect<br>
+    <strong>1–9</strong> — ręczne odpalenie animacji z listy<br>
+    <strong>O</strong> — obrót o 180° · <strong>Strzałki</strong> — korekta pozycji
+    <div id="status">Ładowanie p9_manny_fps_animations.glb...</div>
+    <div id="animList"></div>
   </div>
   <div id="crosshair"></div>
 
@@ -79,6 +86,7 @@
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
     const statusEl = document.getElementById('status');
+    const animListEl = document.getElementById('animList');
 
     // 1. Scena, kamera i renderer
     const scene = new THREE.Scene();
@@ -96,7 +104,7 @@
     renderer.toneMappingExposure = 1.2;
     document.body.appendChild(renderer.domElement);
 
-    // 2. Oświetlenie studyjne (żeby metal i skóra M4A1-S dobrze wyglądały)
+    // 2. Światło i podłoże
     const hemiLight = new THREE.HemisphereLight(0xffffff, 0x333842, 1.4);
     scene.add(hemiLight);
 
@@ -108,55 +116,86 @@
     fillLight.position.set(-4, 3, -3);
     scene.add(fillLight);
 
-    // Podłoga dla orientacji
     const grid = new THREE.GridHelper(60, 60, 0x3a404a, 0x22262c);
     scene.add(grid);
 
-    // 3. Sterowanie kamerą (PointerLock)
+    // 3. Sterowanie kamerą i ruchem WASD
     const controls = new PointerLockControls(camera, document.body);
-    document.body.addEventListener('click', () => {
-      if (!controls.isLocked) {
-        controls.lock();
-      } else {
-        // Gdy mysz jest już zablokowana, kliknięcie odpala "Shots"
-        playAnimByName('Shots', false);
-      }
-    });
     scene.add(controls.getObject());
 
-    // Kontener na broń przypięty do kamery
+    const moveState = { forward: false, backward: false, left: false, right: false };
+    function isMoving() {
+      return moveState.forward || moveState.backward || moveState.left || moveState.right;
+    }
+
+    // Kontener broni/postaci przypięty do kamery
     const weaponPivot = new THREE.Group();
     camera.add(weaponPivot);
 
-    // 4. Ładowanie pliku GLB
+    // 4. Zarządzanie animacjami
     let mixer;
-    let clips = [];
+    const namedActions = new Map();
+    const orderedClips = [];
     let currentAction = null;
+    let lockedUntilFinished = false;
 
-    function playAnimByName(keyword, loop = false) {
-      if (!mixer || clips.length === 0) return;
-
-      const clip = clips.find(c => c.name.toLowerCase().includes(keyword.toLowerCase())) || clips[0];
-      if (!clip) return;
-
-      const nextAction = mixer.clipAction(clip);
-      nextAction.reset();
-      nextAction.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce);
-      nextAction.clampWhenFinished = true;
-
-      if (currentAction && currentAction !== nextAction) {
-        currentAction.crossFadeTo(nextAction, 0.12, false);
+    function findClipByKeywords(clips, keywords) {
+      for (const kw of keywords) {
+        const lower = kw.toLowerCase();
+        const exact = clips.find(c => c.name.toLowerCase() === lower);
+        if (exact) return exact;
+        const partial = clips.find(c => c.name.toLowerCase().includes(lower));
+        if (partial) return partial;
       }
-      nextAction.play();
-      currentAction = nextAction;
+      return null;
+    }
+
+    function playClip(clip, { loop = true, force = false, lockUntilEnd = false } = {}) {
+      if (!mixer || !clip) return;
+      if (lockedUntilFinished && !force) return;
+
+      const action = mixer.clipAction(clip);
+      if (currentAction === action && loop && !force) {
+        statusEl.textContent = `Animacja: ${clip.name}`;
+        return;
+      }
+
+      action.reset();
+      action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+      action.clampWhenFinished = !loop;
+
+      if (currentAction && currentAction !== action) {
+        currentAction.crossFadeTo(action, 0.1, false);
+      }
+      action.play();
+      currentAction = action;
+      lockedUntilFinished = lockUntilEnd && !loop;
       statusEl.textContent = `Animacja: ${clip.name}`;
     }
 
+    function playRole(role, options = {}) {
+      const clip = namedActions.get(role);
+      if (clip) playClip(clip, options);
+    }
+
+    function syncLocomotionAnim() {
+      if (!mixer || lockedUntilFinished) return;
+      if (isMoving()) {
+        if (namedActions.has('walk')) {
+          playRole('walk', { loop: true });
+        }
+      } else {
+        if (namedActions.has('idle')) {
+          playRole('idle', { loop: true });
+        }
+      }
+    }
+
+    // 5. Ładowanie pliku GLB z repozytorium cscasepro/GTAV
     const loader = new GLTFLoader();
-    loader.load('./m4a1-s_cs2__first_person_animations.glb', (gltf) => {
+    loader.load('./p9_manny_fps_animations.glb', (gltf) => {
       const model = gltf.scene;
 
-      // Automatyczne dopasowanie skali modelu (CS2 / Sketchfab GLB bywają w cm lub m)
       const box = new THREE.Box3().setFromObject(model);
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z);
@@ -165,62 +204,140 @@
         model.scale.set(s, s, s);
       }
 
-      // Wyłączenie frustum culling dla animowanych kości (zapobiega znikaniu rąk)
       model.traverse((child) => {
         if (child.isMesh) {
           child.frustumCulled = false;
         }
       });
 
-      // Ustawienie pozycji i obrotu w widoku FPP
-      // Jeśli lufa jest skierowana do Ciebie zamiast od Ciebie, zmień Math.PI na 0
       weaponPivot.position.set(0, -0.05, 0);
       weaponPivot.rotation.set(0, Math.PI, 0);
       weaponPivot.add(model);
 
-      // Konfiguracja animacji
-      clips = gltf.animations || [];
-      console.log('Załadowane animacje:', clips.map(c => c.name));
+      orderedClips.push(...(gltf.animations || []));
+      console.log('Animacje w p9_manny_fps_animations.glb:', orderedClips.map((c, i) => `${i + 1}: ${c.name}`));
 
-      if (clips.length > 0) {
+      if (orderedClips.length > 0) {
         mixer = new THREE.AnimationMixer(model);
-        // Na starcie odpal Equip, a jeśli nie ma, pierwszą z listy
-        playAnimByName('Equip', false);
+
+        mixer.addEventListener('finished', () => {
+          lockedUntilFinished = false;
+          if (isMoving() && namedActions.has('walk')) {
+            playRole('walk', { loop: true, force: true });
+          } else if (namedActions.has('idle')) {
+            playRole('idle', { loop: true, force: true });
+          }
+        });
+
+        // Automatyczne dopasowanie ról po nazwach animacji w pliku
+        const drawClip = findClipByKeywords(orderedClips, ['draw', 'equip', 'pull']);
+        const idleClip = findClipByKeywords(orderedClips, ['idle', 'breath', 'stand']);
+        const walkClip = findClipByKeywords(orderedClips, ['walk', 'move', 'jog', 'run']);
+        const fireClip = findClipByKeywords(orderedClips, ['fire', 'shoot', 'shot', 'attack']);
+        const reloadClip = findClipByKeywords(orderedClips, ['reload']);
+        const inspectClip = findClipByKeywords(orderedClips, ['inspect', 'check', 'examine']);
+
+        if (drawClip) namedActions.set('draw', drawClip);
+        if (idleClip) namedActions.set('idle', idleClip);
+        if (walkClip) namedActions.set('walk', walkClip);
+        if (fireClip) namedActions.set('fire', fireClip);
+        if (reloadClip) namedActions.set('reload', reloadClip);
+        if (inspectClip) namedActions.set('inspect', inspectClip);
+
+        animListEl.innerHTML = '<strong>Klawisze 1–9:</strong><br>' +
+          orderedClips.slice(0, 9).map((c, idx) => `[${idx + 1}] ${c.name}`).join('<br>');
+
+        if (drawClip) {
+          playClip(drawClip, { loop: false, force: true, lockUntilEnd: true });
+        } else if (idleClip) {
+          playClip(idleClip, { loop: true, force: true });
+        } else {
+          playClip(orderedClips[0], { loop: true, force: true });
+        }
       } else {
-        statusEl.textContent = 'Załadowano (brak animacji)';
+        statusEl.textContent = 'Załadowano (brak animacji w pliku)';
       }
     }, undefined, (error) => {
-      console.error('Błąd ładowania GLB:', error);
+      console.error('Błąd ładowania p9_manny_fps_animations.glb:', error);
       statusEl.textContent = 'Błąd ładowania pliku .glb!';
       statusEl.style.color = '#ef5350';
     });
 
-    // 5. Sterowanie klawiaturą
-    window.addEventListener('keydown', (e) => {
-      const key = e.key.toLowerCase();
-
-      // Animacje CS2
-      if (key === 'r') playAnimByName('Reload', false);
-      if (key === 'f') playAnimByName('Inspect', false);
-      if (key === '1') playAnimByName('Equip', false);
-      if (key === '2') playAnimByName('Unequip', false);
-      if (e.code === 'Space') playAnimByName('Shots', false);
-
-      // Ręczna korekta obrotu i pozycji broni na żywo (gdyby widok wymagał dostrojenia)
-      if (key === 'o') weaponPivot.rotation.y += Math.PI; // Obrót o 180°
-      if (e.key === 'ArrowUp') weaponPivot.position.y += 0.02;
-      if (e.key === 'ArrowDown') weaponPivot.position.y -= 0.02;
-      if (e.key === 'ArrowLeft') weaponPivot.position.x -= 0.02;
-      if (e.key === 'ArrowRight') weaponPivot.position.x += 0.02;
-      if (key === '=') weaponPivot.position.z -= 0.03; // Przybliż / odsuń
-      if (key === '-') weaponPivot.position.z += 0.03;
+    // 6. Obsługa myszy i klawiatury
+    window.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      if (!controls.isLocked) {
+        controls.lock();
+        return;
+      }
+      playRole('fire', { loop: false, force: true, lockUntilEnd: false });
     });
 
-    // 6. Pętla renderowania
+    window.addEventListener('keydown', (e) => {
+      const code = e.code;
+      const key = e.key.toLowerCase();
+
+      if (code === 'KeyW') moveState.forward = true;
+      if (code === 'KeyS') moveState.backward = true;
+      if (code === 'KeyA') moveState.left = true;
+      if (code === 'KeyD') moveState.right = true;
+
+      if (code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD') {
+        syncLocomotionAnim();
+      }
+
+      if (key === 'r') {
+        playRole('reload', { loop: false, force: true, lockUntilEnd: true });
+      }
+      if (key === 'f') {
+        playRole('inspect', { loop: false, force: true, lockUntilEnd: true });
+      }
+
+      // Wybór konkretnej animacji klawiszami 1–9
+      if (/^[1-9]$/.test(key)) {
+        const idx = parseInt(key, 10) - 1;
+        if (orderedClips[idx]) {
+          lockedUntilFinished = false;
+          playClip(orderedClips[idx], { loop: false, force: true, lockUntilEnd: false });
+        }
+      }
+
+      // Korekta obrotu i pozycji na żywo
+      if (key === 'o') weaponPivot.rotation.y += Math.PI;
+      if (code === 'ArrowUp') weaponPivot.position.y += 0.02;
+      if (code === 'ArrowDown') weaponPivot.position.y -= 0.02;
+      if (code === 'ArrowLeft') weaponPivot.position.x -= 0.02;
+      if (code === 'ArrowRight') weaponPivot.position.x += 0.02;
+    });
+
+    window.addEventListener('keyup', (e) => {
+      const code = e.code;
+      if (code === 'KeyW') moveState.forward = false;
+      if (code === 'KeyS') moveState.backward = false;
+      if (code === 'KeyA') moveState.left = false;
+      if (code === 'KeyD') moveState.right = false;
+
+      if (code === 'KeyW' || code === 'KeyS' || code === 'KeyA' || code === 'KeyD') {
+        syncLocomotionAnim();
+      }
+    });
+
+    // 7. Pętla renderowania
     const clock = new THREE.Clock();
+    const moveSpeed = 4.5;
+
     function animate() {
       requestAnimationFrame(animate);
       const delta = Math.min(clock.getDelta(), 0.05);
+
+      if (controls.isLocked) {
+        const forwardAmount = (moveState.forward ? 1 : 0) - (moveState.backward ? 1 : 0);
+        const rightAmount = (moveState.right ? 1 : 0) - (moveState.left ? 1 : 0);
+
+        if (forwardAmount !== 0) controls.moveForward(forwardAmount * moveSpeed * delta);
+        if (rightAmount !== 0) controls.moveRight(rightAmount * moveSpeed * delta);
+      }
+
       if (mixer) mixer.update(delta);
       renderer.render(scene, camera);
     }
