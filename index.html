@@ -3,182 +3,220 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>First-Person SCAR (4.fbx)</title>
+  <title>CS2 M4A1-S First-Person</title>
   <style>
     body {
       margin: 0;
       overflow: hidden;
-      background-color: #111;
-      font-family: sans-serif;
+      background-color: #121417;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     }
     #ui {
       position: absolute;
       top: 15px;
       left: 15px;
       color: #fff;
-      background: rgba(0, 0, 0, 0.7);
-      padding: 12px 16px;
+      background: rgba(0, 0, 0, 0.72);
+      padding: 14px 18px;
       border-radius: 8px;
       pointer-events: none;
       font-size: 14px;
-      line-height: 1.5;
+      line-height: 1.6;
+      border-left: 3px solid #4caf50;
+    }
+    #status {
+      margin-top: 6px;
+      color: #81c784;
+      font-weight: bold;
+    }
+    #crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 14px;
+      height: 14px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    #crosshair::before, #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(0, 255, 100, 0.85);
+    }
+    #crosshair::before {
+      top: 6px; left: 0; width: 14px; height: 2px;
+    }
+    #crosshair::after {
+      left: 6px; top: 0; width: 2px; height: 14px;
     }
   </style>
 </head>
 <body>
   <div id="ui">
-    <strong>First-Person SCAR (4.fbx)</strong><br>
-    Kliknij ekran, aby obracać kamerę<br>
-    <strong>Spacja</strong> — zmiana animacji<br>
-    <strong>1 / 2 / 3 / 4</strong> — obrót kontenera
+    <strong>M4A1-S — First-Person View</strong><br>
+    Kliknij ekran, aby zablokować mysz<br>
+    <strong>LPM (klik)</strong> — Shots (strzały)<br>
+    <strong>R</strong> — Reload (przeładowanie)<br>
+    <strong>F</strong> — Inspect (oglądanie)<br>
+    <strong>1 / 2</strong> — Equip / Unequip<br>
+    <strong>Strzałki / WASD (z Shiftem)</strong> — korekta pozycji broni<br>
+    <div id="status">Ładowanie modelu...</div>
   </div>
+  <div id="crosshair"></div>
 
   <script type="importmap">
     {
       "imports": {
         "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
-        "fflate": "https://unpkg.com/fflate@0.8.2/esm/browser.js"
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
       }
     }
   </script>
 
   <script type="module">
     import * as THREE from 'three';
-    import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 
-    // 1. Scena, kamera FPV i renderer
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x181a1f);
-    scene.fog = new THREE.Fog(0x181a1f, 10, 50);
+    const statusEl = document.getElementById('status');
 
-    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 100);
+    // 1. Scena, kamera i renderer
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x16191e);
+    scene.fog = new THREE.Fog(0x16191e, 15, 60);
+
+    const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.01, 100);
     camera.position.set(0, 1.7, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
     document.body.appendChild(renderer.domElement);
 
-    // 2. Światło i podłoże
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.3);
-    scene.add(ambientLight);
+    // 2. Oświetlenie studyjne (żeby metal i skóra M4A1-S dobrze wyglądały)
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x333842, 1.4);
+    scene.add(hemiLight);
 
     const dirLight = new THREE.DirectionalLight(0xffffff, 2.2);
-    dirLight.position.set(4, 8, 6);
+    dirLight.position.set(3, 8, 5);
     scene.add(dirLight);
 
-    const grid = new THREE.GridHelper(50, 50, 0x444444, 0x222222);
+    const fillLight = new THREE.DirectionalLight(0x90caf9, 0.8);
+    fillLight.position.set(-4, 3, -3);
+    scene.add(fillLight);
+
+    // Podłoga dla orientacji
+    const grid = new THREE.GridHelper(60, 60, 0x3a404a, 0x22262c);
     scene.add(grid);
 
-    // 3. Sterowanie myszką (First-Person)
+    // 3. Sterowanie kamerą (PointerLock)
     const controls = new PointerLockControls(camera, document.body);
-    document.body.addEventListener('click', () => controls.lock());
+    document.body.addEventListener('click', () => {
+      if (!controls.isLocked) {
+        controls.lock();
+      } else {
+        // Gdy mysz jest już zablokowana, kliknięcie odpala "Shots"
+        playAnimByName('Shots', false);
+      }
+    });
     scene.add(controls.getObject());
 
-    // 4. Ładowanie tekstur
-    const texLoader = new THREE.TextureLoader();
+    // Kontener na broń przypięty do kamery
+    const weaponPivot = new THREE.Group();
+    camera.add(weaponPivot);
 
-    const handColorMap = texLoader.load('./T_gl5000_Male_Hand_Base_BC.jpg');
-    handColorMap.colorSpace = THREE.SRGBColorSpace;
-    const handNormalMap = texLoader.load('./T_gl5000_Male_Hand_Base_N.tga.png');
-
-    const jacketColorMap = texLoader.load('./T_tp5003_Jacket_BC.jpg');
-    jacketColorMap.colorSpace = THREE.SRGBColorSpace;
-    const jacketNormalMap = texLoader.load('./T_tp5003_Jacket_N.tga.png');
-
-    const handMaterial = new THREE.MeshStandardMaterial({
-      map: handColorMap,
-      normalMap: handNormalMap,
-      roughness: 0.7,
-      metalness: 0.05,
-      side: THREE.DoubleSide
-    });
-
-    const jacketMaterial = new THREE.MeshStandardMaterial({
-      map: jacketColorMap,
-      normalMap: jacketNormalMap,
-      roughness: 0.8,
-      metalness: 0.05,
-      side: THREE.DoubleSide
-    });
-
-    // Kontener nadrzędny
-    const modelPivot = new THREE.Group();
-    modelPivot.position.set(0, -1.55, -0.4);
-    modelPivot.rotation.set(0, Math.PI, 0);
-    camera.add(modelPivot);
-
-    // 5. Ładowanie modelu 4.fbx
+    // 4. Ładowanie pliku GLB
     let mixer;
-    let animations = [];
-    let currentAnimIndex = 0;
+    let clips = [];
+    let currentAction = null;
 
-    function playAnimation(index) {
-      if (!mixer || animations.length === 0) return;
-      mixer.stopAllAction();
-      currentAnimIndex = index % animations.length;
-      const action = mixer.clipAction(animations[currentAnimIndex]);
-      action.reset();
-      action.setLoop(THREE.LoopRepeat);
-      action.play();
-      console.log(`Odtwarzam animację [${currentAnimIndex}]:`, animations[currentAnimIndex].name || '(bez nazwy)');
+    function playAnimByName(keyword, loop = false) {
+      if (!mixer || clips.length === 0) return;
+
+      const clip = clips.find(c => c.name.toLowerCase().includes(keyword.toLowerCase())) || clips[0];
+      if (!clip) return;
+
+      const nextAction = mixer.clipAction(clip);
+      nextAction.reset();
+      nextAction.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce);
+      nextAction.clampWhenFinished = true;
+
+      if (currentAction && currentAction !== nextAction) {
+        currentAction.crossFadeTo(nextAction, 0.12, false);
+      }
+      nextAction.play();
+      currentAction = nextAction;
+      statusEl.textContent = `Animacja: ${clip.name}`;
     }
 
-    const fbxLoader = new FBXLoader();
-    fbxLoader.load('./4.fbx', (object) => {
-      const scaleFactor = 0.01;
-      object.scale.set(scaleFactor, scaleFactor, scaleFactor);
-      object.position.set(0, 0, 0);
+    const loader = new GLTFLoader();
+    loader.load('./m4a1-s_cs2__first_person_animations.glb', (gltf) => {
+      const model = gltf.scene;
 
-      object.traverse((child) => {
+      // Automatyczne dopasowanie skali modelu (CS2 / Sketchfab GLB bywają w cm lub m)
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z);
+      if (maxDim > 5) {
+        const s = 1 / maxDim;
+        model.scale.set(s, s, s);
+      }
+
+      // Wyłączenie frustum culling dla animowanych kości (zapobiega znikaniu rąk)
+      model.traverse((child) => {
         if (child.isMesh) {
-          const matName = (child.material?.name || '').toLowerCase();
-          const meshName = (child.name || '').toLowerCase();
-
-          if (matName.includes('jacket') || meshName.includes('jacket')) {
-            child.material = jacketMaterial;
-          } else if (matName.includes('hand') || meshName.includes('hand') || matName.includes('gl5000')) {
-            child.material = handMaterial;
-          } else if (!child.material || !child.material.map) {
-            child.material = handMaterial;
-          } else {
-            child.material.side = THREE.DoubleSide;
-          }
-
-          // Naprawa typowego błędu rozciągania kości/siatki przy skalowaniu FBX
-          if (child.isSkinnedMesh) {
-            child.frustumCulled = false;
-          }
+          child.frustumCulled = false;
         }
       });
 
-      modelPivot.add(object);
+      // Ustawienie pozycji i obrotu w widoku FPP
+      // Jeśli lufa jest skierowana do Ciebie zamiast od Ciebie, zmień Math.PI na 0
+      weaponPivot.position.set(0, -0.05, 0);
+      weaponPivot.rotation.set(0, Math.PI, 0);
+      weaponPivot.add(model);
 
-      if (object.animations && object.animations.length > 0) {
-        animations = object.animations;
-        console.log('Dostępne animacje w 4.fbx:', animations.map((a, i) => `${i}: ${a.name}`));
-        mixer = new THREE.AnimationMixer(object);
-        playAnimation(0);
+      // Konfiguracja animacji
+      clips = gltf.animations || [];
+      console.log('Załadowane animacje:', clips.map(c => c.name));
+
+      if (clips.length > 0) {
+        mixer = new THREE.AnimationMixer(model);
+        // Na starcie odpal Equip, a jeśli nie ma, pierwszą z listy
+        playAnimByName('Equip', false);
+      } else {
+        statusEl.textContent = 'Załadowano (brak animacji)';
       }
-    }, undefined, (err) => {
-      console.error('Błąd ładowania 4.fbx:', err);
+    }, undefined, (error) => {
+      console.error('Błąd ładowania GLB:', error);
+      statusEl.textContent = 'Błąd ładowania pliku .glb!';
+      statusEl.style.color = '#ef5350';
     });
 
-    // Klawisze pomocnicze
+    // 5. Sterowanie klawiaturą
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && animations.length > 1) {
-        playAnimation(currentAnimIndex + 1);
-      }
-      if (e.key === '1') modelPivot.rotation.y += Math.PI / 2;
-      if (e.key === '2') modelPivot.rotation.x += Math.PI / 2;
-      if (e.key === '3') modelPivot.rotation.z += Math.PI / 2;
-      if (e.key === '4') modelPivot.rotation.set(0, Math.PI, 0);
+      const key = e.key.toLowerCase();
+
+      // Animacje CS2
+      if (key === 'r') playAnimByName('Reload', false);
+      if (key === 'f') playAnimByName('Inspect', false);
+      if (key === '1') playAnimByName('Equip', false);
+      if (key === '2') playAnimByName('Unequip', false);
+      if (e.code === 'Space') playAnimByName('Shots', false);
+
+      // Ręczna korekta obrotu i pozycji broni na żywo (gdyby widok wymagał dostrojenia)
+      if (key === 'o') weaponPivot.rotation.y += Math.PI; // Obrót o 180°
+      if (e.key === 'ArrowUp') weaponPivot.position.y += 0.02;
+      if (e.key === 'ArrowDown') weaponPivot.position.y -= 0.02;
+      if (e.key === 'ArrowLeft') weaponPivot.position.x -= 0.02;
+      if (e.key === 'ArrowRight') weaponPivot.position.x += 0.02;
+      if (key === '=') weaponPivot.position.z -= 0.03; // Przybliż / odsuń
+      if (key === '-') weaponPivot.position.z += 0.03;
     });
 
-    // Pętla animacji z bezpiecznym ograniczeniem delta
+    // 6. Pętla renderowania
     const clock = new THREE.Clock();
     function animate() {
       requestAnimationFrame(animate);
